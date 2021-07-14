@@ -1,24 +1,3 @@
-/*
-  protocol.c - controls Grbl execution protocol and procedures
-  Part of Grbl
-  
-  Copyright (c) 2011-2015 Sungeun K. Jeon  
-  Copyright (c) 2009-2011 Simen Svale Skogsrud
-
-  Grbl is free software: you can redistribute it and/or modify
-  it under the terms of the GNU General Public License as published by
-  the Free Software Foundation, either version 3 of the License, or
-  (at your option) any later version.
-
-  Grbl is distributed in the hope that it will be useful,
-  but WITHOUT ANY WARRANTY; without even the implied warranty of
-  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-  GNU General Public License for more details.
-
-  You should have received a copy of the GNU General Public License
-  along with Grbl.  If not, see <http://www.gnu.org/licenses/>.
-*/
-
 #include "grbl.h"
 
 // Define different comment types for pre-parsing.
@@ -29,10 +8,6 @@
 
 static char line[LINE_BUFFER_SIZE]; // Line to be executed. Zero-terminated.待执行的行。以零结尾的字符串
 
-
-// Directs and executes one line of formatted input from protocol_process. While mostly
-// incoming streaming g-code blocks, this also directs and executes Grbl internal commands,
-// such as settings, initiating the homing cycle, and toggling switch states.
 //指示并执行来自protocol_process的一行格式化输入。虽然主要是传入流g-code块，这也指导和执行Grbl内部命令，如设置，启动归位周期，切换开关状态。
 
 static void protocol_execute_line(char *line) 
@@ -71,15 +46,12 @@ void protocol_main_loop(void)
   uint8_t comment = COMMENT_NONE;//注释
   uint8_t char_counter = 0;//要执行的串行输入流中的行缓冲区大小
   uint8_t c;
-  // ------------------------------------------------------------
   // Complete initialization procedures upon a power-up or reset.
   // 在上电或复位时完成初始化过程
-  // ------------------------------------------------------------
-  
   // Print welcome message 打印欢迎消息  
   report_init_message();
 
-  // Check for and report alarm state after a reset, error, or an initial power up.
+  // 检查和报告报警状态后重置，错误，或首次上电。
   if (sys.state == STATE_ALARM) {    //在报警状态。锁定所有g-code进程。允许设置访问。
     report_feedback_message(MESSAGE_ALARM_LOCK); //输出反馈消息（定义Grbl反馈消息代码）
   } else {
@@ -93,24 +65,11 @@ void protocol_main_loop(void)
     system_execute_startup(line); // Execute startup script.执行启动脚本
   }
     
-  // ---------------------------------------------------------------------------------  
-  // Primary loop! Upon a system abort, this exits back to main() to reset the system. 
   // 主回路!当系统中止时，将退出到main()以重置系统。
-  // ---------------------------------------------------------------------------------  
 
   for (;;) {
 
-    // Process one line of incoming serial data, as the data becomes available. Performs an
-    // initial filtering by removing spaces and comments and capitalizing all letters.
     //当数据可用时，处理一行输入的串行数据。执行一个初始过滤，删除空格和注释，并大写所有字母。
-
-    
-    // NOTE: While comment, spaces, and block delete(if supported) handling should technically 
-    // be done in the g-code parser, doing it here helps compress the incoming data into Grbl's
-    // line buffer, which is limited in size. The g-code standard actually states a line can't
-    // exceed 256 characters, but the Arduino Uno does not have the memory space for this.
-    // With a better processor, it would be very easy to pull this initial parsing out as a 
-    // seperate task to be shared by the g-code parser and Grbl's system commands.
     
     while((c = serial_read()) != SERIAL_NO_DATA) {  //serial_read()获取串行读取缓冲区中的第一个字节。由主程序调用
       if ((c == '\n') || (c == '\r')) { // End of line reached到达行尾
@@ -129,13 +88,10 @@ void protocol_main_loop(void)
           if (c <= ' ') { 
             // Throw away whitepace and control characters  扔掉空格和控制字符
           } else if (c == '/') { 
-            // Block delete NOT SUPPORTED. Ignore character.不支持块删除。忽略字符
-            // NOTE: If supported, would simply need to check the system if block delete is enabled.如果支持，只需要检查系统，如果块删除启用
+            // 不支持块删除。忽略字符，如果支持，只需要检查系统，如果块删除启用
           } else if (c == '(') {
-            // Enable comments flag and ignore all characters until ')' or EOL.
-            // NOTE: This doesn't follow the NIST definition exactly, but is good enough for now.
-            // In the future, we could simply remove the items within the comments, but retain the
-            // comment control characters, so that the g-code parser can error-check it.
+          //启用注释标记，忽略所有字符直到')'或EOL。注意:这并不完全遵循NIST的定义，但是现在已经足够了。
+            将来，我们可以简单地删除注释中的项，但保留注释控制字符，以便g-code解析器可以对其进行错误检查。
             comment = COMMENT_TYPE_PARENTHESES;
           } else if (c == ';') {
             // NOTE: ';' comment to EOL is a LinuxCNC definition. Not NIST.注意:对EOL的注释';'是LinuxCNC的定义。没有国家标准。
@@ -143,11 +99,9 @@ void protocol_main_loop(void)
             
           // TODO: Install '%' feature 
           // } else if (c == '%') {
-            // Program start-end percent sign NOT SUPPORTED.
-            // NOTE: This maybe installed to tell Grbl when a program is running vs manual input,
-            // where, during a program, the system auto-cycle start will continue to execute 
-            // everything until the next '%' sign. This will help fix resuming issues with certain
-            // functions that empty the planner buffer to execute its task on-time.
+          //程序开始-结束百分号不支持。注意:这可能是安装来告诉Grbl当一个程序正在运行vs手动输入，
+            在程序运行期间，系统自动循环启动将继续执行所有内容，直到下一个'%'符号。
+            这将有助于修复某些函数的恢复问题，这些函数清空规划器缓冲区以按时执行其任务。
 
           } else if (char_counter >= (LINE_BUFFER_SIZE-1)) {//串口接收数据大于80字符时
             // Detect line buffer overflow. Report error and reset line buffer.检测行缓冲区溢出。报告错误并复位行缓冲区。
@@ -392,15 +346,5 @@ void protocol_buffer_synchronize(void)
     if (sys.abort) { return; } // Check for system abort
   } while (plan_get_current_block() || (sys.state == STATE_CYCLE));
 }
-// Auto-cycle start has two purposes: 1. Resumes a plan_synchronize() call from a function that
-// requires the planner buffer to empty (spindle enable, dwell, etc.) 2. As a user setting that 
-// automatically begins the cycle when a user enters a valid motion command manually. This is 
-// intended as a beginners feature to help new users to understand g-code. It can be disabled
-// as a beginner tool, but (1.) still operates. If disabled, the operation of cycle start is
-// manually issuing a cycle start command whenever the user is ready and there is a valid motion 
-// command in the planner queue.
-// NOTE: This function is called from the main loop, buffer sync, and mc_line() only and executes 
-// when one of these conditions exist respectively: There are no more blocks sent (i.e. streaming 
-// is finished, single commands), a command that needs to wait for the motions in the buffer to 
-// execute calls a buffer sync, or the planner buffer is full and ready to go.
+
 void protocol_auto_cycle_start(void) { bit_true_atomic(sys_rt_exec_state, EXEC_CYCLE_START); } 
